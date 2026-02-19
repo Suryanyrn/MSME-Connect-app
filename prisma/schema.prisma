@@ -1,0 +1,207 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  phone         String     @unique
+  password      String
+  name          String
+  role          UserRole   @default(CUSTOMER)
+  language      String     @default("en")
+  
+  // KYC and verification
+  kyc_verified  Boolean    @default(false)
+  kycDocument   String?
+  
+  // Profile information
+  location      String?
+  skillSet      String?    // For providers
+  experience    ExperienceLevel?
+  isOnline      Boolean    @default(false)
+  
+  // Wallet
+  wallet_balance Float    @default(0)
+  
+  // Relations
+  bookings_as_customer  Booking[] @relation("customer")
+  bookings_as_provider  Booking[] @relation("provider")
+  payments              Payment[]
+  walletTransactions    WalletTransaction[]
+  
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+}
+
+model ServiceCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  icon      String
+  
+  items     ServiceItem[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ServiceItem {
+  id        String   @id @default(cuid())
+  name      String
+  price     Float
+  duration  String
+  
+  category  ServiceCategory @relation(fields: [categoryId], references: [id])
+  categoryId String
+  
+  bookings  Booking[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([categoryId])
+}
+
+model Booking {
+  id                String          @id @default(cuid())
+  
+  // User relations
+  customer          User            @relation("customer", fields: [customer_id], references: [id])
+  customer_id       String
+  
+  provider          User?           @relation("provider", fields: [provider_id], references: [id])
+  provider_id       String?
+  
+  // Service details
+  service           ServiceItem     @relation(fields: [service_id], references: [id])
+  service_id        String
+  
+  status            BookingStatus   @default(PENDING)
+  otp               String?
+  scheduled_date    DateTime
+  
+  // Payment details
+  amount            Float
+  platform_fee      Float
+  total_amount      Float
+  payment_method    String?
+  payment           Payment?
+  
+  // Additional info
+  description       String?
+  location          String
+  notes             String?
+  
+  // Timestamps
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  completedAt       DateTime?
+  
+  @@index([customer_id])
+  @@index([provider_id])
+  @@index([service_id])
+  @@index([status])
+  @@index([scheduled_date])
+}
+
+model Payment {
+  id              String          @id @default(cuid())
+  
+  user            User            @relation(fields: [user_id], references: [id])
+  user_id         String
+  
+  booking         Booking         @relation(fields: [booking_id], references: [id])
+  booking_id      String          @unique
+  
+  razorpay_order_id   String?
+  razorpay_payment_id String?
+  razorpay_signature  String?
+  
+  amount          Float
+  status          PaymentStatus   @default(PENDING)
+  payment_method  String
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@index([user_id])
+  @@index([booking_id])
+  @@index([status])
+}
+
+model WalletTransaction {
+  id              String          @id @default(cuid())
+  
+  user            User            @relation(fields: [user_id], references: [id])
+  user_id         String
+  
+  type            TransactionType
+  amount          Float
+  description     String
+  balance_before  Float
+  balance_after   Float
+  
+  createdAt       DateTime        @default(now())
+  
+  @@index([user_id])
+  @@index([createdAt])
+}
+
+model Session {
+  id              String          @id @default(cuid())
+  sessionToken    String          @unique
+  expires         DateTime
+  createdAt       DateTime        @default(now())
+  
+  @@index([sessionToken])
+}
+
+// Enums
+enum UserRole {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  EN_ROUTE
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  EXPERT
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+  REFUND
+  EARNING
+}
